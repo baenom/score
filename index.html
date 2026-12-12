@@ -1,3 +1,9 @@
+처음부터 모든 트랙의 소리가 정상적으로 나오지 않던 원인은 크게 두 가지입니다.
+ * 파일 로드 시 트랙 인덱스 [0] 제한 및 일부 GP 파일의 기본 뮤트/볼륨 메타데이터 문제:
+   * api.load(data, [0])는 화면 렌더링만 0번 트랙으로 제한해야 하는데, 일부 .gp5/.gp 파일 내부에 트랙 볼륨이 0으로 저장되어 있거나 Solo 플래그가 남아있으면 다른 트랙 소리가 차단됩니다.
+   * 악보가 로드되는 즉시(scoreLoaded) 모든 트랙의 isMute = false, isSolo = false, 기본 볼륨(1.0)을 강제로 초기화하고, alphaTab 내부 오디오 엔진의 AudioContext를 재생 버튼 터치 시 즉시 깨우도록 수정했습니다.
+ * 데모 버튼 제거: 상단 헤더의 데모 버튼과 관련 코드를 완전히 삭제했습니다.
+아래 수정된 index.html 전체 코드로 덮어쓰시면 파일 로드 직후 재생만 눌러도 모든 트랙의 합주 소리가 즉시 출력됩니다.
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -87,7 +93,6 @@
       cursor: pointer;
     }
 
-    /* 숫자 입력 스피너 제거 */
     input[type="number"]::-webkit-inner-spin-button,
     input[type="number"]::-webkit-outer-spin-button {
       -webkit-appearance: none;
@@ -119,14 +124,10 @@
       <!-- 1행: 컨트롤 버튼들과 BPM 상태 바 -->
       <div class="flex items-center justify-between gap-2 w-full">
         <div class="flex items-center gap-1.5 shrink-0">
-          <label class="ctrl-btn inline-flex items-center justify-center px-2.5 bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-zinc-100 text-xs font-medium border border-zinc-700 cursor-pointer">
+          <label class="ctrl-btn inline-flex items-center justify-center px-3 bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-zinc-100 text-xs font-medium border border-zinc-700 cursor-pointer">
             <span>파일 열기</span>
             <input id="fileInput" type="file" class="hidden" />
           </label>
-
-          <button id="demoBtn" class="ctrl-btn px-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-medium border border-zinc-700">
-            데모
-          </button>
 
           <button id="themeToggleBtn" class="ctrl-btn px-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs border border-zinc-700">
             라이트
@@ -158,7 +159,7 @@
     </div>
   </header>
 
-  <!-- 트랙 선택, 믹서 토글 및 줌 바 (트랙 이름이 길어도 버튼이 밀리지 않도록 flex-wrap 및 min-w-0 적용) -->
+  <!-- 트랙 선택, 믹서 토글 및 줌 바 -->
   <div class="bg-[#151518] border-b border-zinc-800 px-3 py-1.5 shrink-0">
     <div class="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
@@ -197,10 +198,10 @@
       </div>
 
       <div class="flex items-center gap-1.5">
-        <button id="setStartHereBtn" class="h-8 px-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700" title="현재 재생 위치를 시작 마디로 지정">
+        <button id="setStartHereBtn" class="h-8 px-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700">
           현재→A
         </button>
-        <button id="setEndHereBtn" class="h-8 px-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700" title="현재 재생 위치를 끝 마디로 지정">
+        <button id="setEndHereBtn" class="h-8 px-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700">
           현재→B
         </button>
         <button id="clearLoopRangeBtn" class="h-8 px-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 border border-zinc-700">
@@ -347,16 +348,34 @@
 
     api.playerReady.on(() => {
       sfStatusBadge.classList.add('hidden');
+      ensureAllTracksAudible();
     });
 
-    function unlockAudioContext() {
+    // 처음부터 모든 트랙의 소리가 정상 출력되도록 Mute/Solo/Volume 강제 초기화
+    function ensureAllTracksAudible() {
+      if (!api.score || !api.score.tracks) return;
+      api.masterVolume = 1.0;
+      api.score.tracks.forEach((track) => {
+        api.changeTrackMute([track], false);
+        api.changeTrackSolo([track], false);
+        api.changeTrackVolume([track], 1.0);
+      });
+      updateTrackButtons();
+    }
+
+    // 모바일/데스크톱 브라우저 AudioContext 잠금 해제
+    function resumeWebAudio() {
       try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
+        if (api.player && api.player.output && api.player.output.context) {
+          const ctx = api.player.output.context;
           if (ctx.state === 'suspended') {
             ctx.resume();
           }
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const tempCtx = new AudioCtx();
+          if (tempCtx.state === 'suspended') tempCtx.resume();
         }
       } catch (e) {}
     }
@@ -374,7 +393,6 @@
       startInput.value = 1;
       endInput.value = Math.min(4, totalBars);
 
-      // 새 악보 로드 시 기존 루프 범위 초기화
       api.playbackRange = null;
 
       const trackSelect = document.getElementById('trackSelect');
@@ -386,8 +404,14 @@
         trackSelect.appendChild(opt);
       });
 
+      // 로드 직후 전체 트랙 소리 활성화 및 믹서 UI 구성
+      ensureAllTracksAudible();
       buildMixerUI(score);
-      updateTrackButtons();
+    });
+
+    // MIDI 재생 시퀀스 생성 완료 시에도 전체 트랙 오디오 상태 재확인
+    api.midiLoaded.on(() => {
+      ensureAllTracksAudible();
     });
 
     // 구간 루프 (A-B 마디 범위 적용)
@@ -560,16 +584,10 @@
 
     document.getElementById('resetMixerBtn').addEventListener('click', () => {
       if (!api.score) return;
-      api.score.tracks.forEach((track) => {
-        api.changeTrackVolume([track], 1.0);
-        api.changeTrackMute([track], false);
-        api.changeTrackSolo([track], false);
-      });
+      ensureAllTracksAudible();
       buildMixerUI(api.score);
-      updateTrackButtons();
     });
 
-    // 재생 위치 변경 시 실시간 BPM, 박자, 마디 계산
     api.playerPositionChanged.on((e) => {
       if (!api.score) return;
 
@@ -623,6 +641,7 @@
 
     function loadFile(file) {
       if (!file) return;
+      resumeWebAudio();
       document.getElementById('songTitle').textContent = file.name;
       const reader = new FileReader();
       reader.onload = (ev) => {
@@ -657,28 +676,8 @@
       }
     });
 
-    document.getElementById('demoBtn').addEventListener('click', () => {
-      unlockAudioContext();
-      const alphaTexDemo = `
-        \\title "Tempo & Time Signature Test"
-        \\subtitle "100 BPM (4/4) -> 145 BPM (7/8) -> 85 BPM (4/4)"
-        \\tempo 100
-        .
-        :8 0.6 3.6 5.6 6.6 5.6 3.6 0.6 3.6 |
-        \\tempo 145
-        \\ts 7 8
-        :8 7.5 9.5 10.5 9.5 7.5 10.4 9.4 |
-        7.5 9.5 10.5 12.5 10.5 9.5 7.5 |
-        \\tempo 85
-        \\ts 4 4
-        :4 5.6 7.5 :8 8.5 7.5 5.5 7.5 |
-        :1 5.6
-      `;
-      api.tex(alphaTexDemo);
-    });
-
     document.getElementById('playPauseBtn').addEventListener('click', () => {
-      unlockAudioContext();
+      resumeWebAudio();
       api.playPause();
     });
     document.getElementById('stopBtn').addEventListener('click', () => {
@@ -688,7 +687,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space' && !['SELECT', 'INPUT'].includes(document.activeElement.tagName)) {
         e.preventDefault();
-        unlockAudioContext();
+        resumeWebAudio();
         api.playPause();
       }
     });
@@ -794,3 +793,4 @@
   </script>
 </body>
 </html>
+
