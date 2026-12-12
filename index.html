@@ -461,7 +461,7 @@
 
   <!-- 메인 타브 악보 뷰포트 -->
   <main id="viewport">
-    <div id="sfStatusBadge" class="mono">음원 로딩 중...</div>
+    <div id="sfStatusBadge" class="mono">음원 준비 중...</div>
 
     <div id="alphaTabWrap">
       <div id="emptyGuide">
@@ -487,7 +487,7 @@
         <button id="speedResetBtn" class="sm-btn" style="padding:0 6px; color:#a1a1aa;">1x</button>
       </div>
 
-      <!-- 오디오-커서 싱크 지연 보정 (블루투스 이어폰 등 레이턴시 대응) -->
+      <!-- 오디오-커서 싱크 지연 보정 -->
       <div class="speed-box" title="소리가 악보 커서보다 늦게 들릴 때 + 방향으로 조절하세요">
         <span class="muted-text" style="font-size:11px; padding-left:4px;">싱크</span>
         <button id="syncDownBtn" class="sm-btn" style="padding:0 6px;">-</button>
@@ -519,8 +519,47 @@
     let isCountInOn = false;
     let isMixerOpen = false;
     let activeBarNumber = 1;
+    let isAudioUnlocked = false;
 
     const trackVolumes = new Map();
+
+    // 전역 AudioContext 생성을 가로채어 실제 인스턴스를 추적 (모바일/데스크톱 자동재생 잠금 완벽 해제용)
+    const trackedAudioContexts = [];
+    const OriginalAudioContext = window.AudioContext || window.webkitAudioContext;
+    if (OriginalAudioContext) {
+      const PatchedAudioContext = function(...args) {
+        const ctx = new OriginalAudioContext(...args);
+        trackedAudioContexts.push(ctx);
+        return ctx;
+      };
+      PatchedAudioContext.prototype = OriginalAudioContext.prototype;
+      window.AudioContext = PatchedAudioContext;
+      if (window.webkitAudioContext) {
+        window.webkitAudioContext = PatchedAudioContext;
+      }
+    }
+
+    function unlockAllAudioContexts() {
+      trackedAudioContexts.forEach((ctx) => {
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+      });
+      try {
+        if (api && api.player && api.player.output && api.player.output.context) {
+          const internalCtx = api.player.output.context;
+          if (internalCtx.state === 'suspended') {
+            internalCtx.resume().catch(() => {});
+          }
+        }
+      } catch (e) {}
+      isAudioUnlocked = true;
+    }
+
+    // 사용자 첫 터치/클릭 시 즉시 모든 AudioContext 활성화
+    ['touchstart', 'pointerdown', 'click', 'keydown'].forEach((evt) => {
+      window.addEventListener(evt, unlockAllAudioContexts, { passive: true });
+    });
 
     function getDisplayResources(dark) {
       if (dark) {
@@ -544,13 +583,13 @@
       }
     }
 
-    // useWorkers: true 로 오디오 신디사이저와 UI 렌더링 스레드를 분리해 박자 밀림 방지
+    // GitHub Pages 등 외부 호스팅 환경에서 CORS 워커 차단을 막기 위해 useWorkers: false 로 동작
     const api = new alphaTab.AlphaTabApi(mainEl, {
       core: {
         engine: 'svg',
         fontDirectory: 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@latest/dist/font/',
         logLevel: 1,
-        useWorkers: true
+        useWorkers: false
       },
       display: {
         layoutMode: alphaTab.LayoutMode.Page,
@@ -581,7 +620,8 @@
     });
 
     api.soundFontLoaded.on(() => {
-      sfStatusBadge.classList.add('hidden');
+      sfStatusBadge.textContent = '음원 로드 완료';
+      setTimeout(() => sfStatusBadge.classList.add('hidden'), 1500);
     });
 
     api.playerReady.on(() => {
@@ -595,8 +635,10 @@
 
     api.error.on((err) => {
       console.error('alphaTab Error:', err);
+      sfStatusBadge.classList.remove('hidden');
+      sfStatusBadge.textContent = '오류 발생 (콘솔 확인)';
       emptyGuide.classList.remove('hidden');
-      emptyGuide.innerHTML = `<span style="color:#ef4444;">악보 렌더링 오류: ${err && err.message ? err.message : '지원하지 않는 파일 구조입니다.'}</span>`;
+      emptyGuide.innerHTML = `<span style="color:#ef4444;">악보 오류: ${err && err.message ? err.message : '파일을 처리할 수 없습니다.'}</span>`;
     });
 
     function ensureAllTracksAudible(resetToDefault = false) {
@@ -613,22 +655,6 @@
         api.changeTrackVolume([track], savedVol);
       });
       updateTrackButtons();
-    }
-
-    function resumeWebAudio() {
-      try {
-        if (api.player && api.player.output && api.player.output.context) {
-          const ctx = api.player.output.context;
-          if (ctx.state === 'suspended') {
-            ctx.resume();
-          }
-        }
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          const tempCtx = new AudioCtx();
-          if (tempCtx.state === 'suspended') tempCtx.resume();
-        }
-      } catch (e) {}
     }
 
     api.scoreLoaded.on((score) => {
@@ -680,7 +706,6 @@
       }, 200);
     });
 
-    // 타브만 보기 / 오선+타브 전환
     const staveToggleBtn = document.getElementById('staveToggleBtn');
     staveToggleBtn.addEventListener('click', () => {
       isTabOnly = !isTabOnly;
@@ -692,7 +717,6 @@
       if (api.score) api.render();
     });
 
-    // 오디오-커서 싱크(레이턴시) 보정 조절
     function setSyncOffset(ms) {
       syncOffsetMs = Math.max(-500, Math.min(1000, ms));
       api.settings.player.audioLatencyOffset = syncOffsetMs;
@@ -704,7 +728,6 @@
     document.getElementById('syncDownBtn').addEventListener('click', () => setSyncOffset(syncOffsetMs - 25));
     document.getElementById('syncUpBtn').addEventListener('click', () => setSyncOffset(syncOffsetMs + 25));
 
-    // 구간 루프
     function applyLoopRange() {
       if (!api.score || !api.score.masterBars.length) return;
       const masterBars = api.score.masterBars;
@@ -776,7 +799,6 @@
       loopBtn.classList.remove('active');
     });
 
-    // 믹서 UI
     function buildMixerUI(score) {
       const mixerList = document.getElementById('mixerList');
       mixerList.innerHTML = '';
@@ -920,7 +942,7 @@
 
     function loadFile(file) {
       if (!file) return;
-      resumeWebAudio();
+      unlockAllAudioContexts();
       document.getElementById('songTitle').textContent = file.name;
       emptyGuide.classList.remove('hidden');
       emptyGuide.textContent = '악보를 렌더링하는 중...';
@@ -959,7 +981,7 @@
     });
 
     document.getElementById('playPauseBtn').addEventListener('click', () => {
-      resumeWebAudio();
+      unlockAllAudioContexts();
       ensureAllTracksAudible(false);
       api.playPause();
     });
@@ -970,7 +992,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space' && !['SELECT', 'INPUT'].includes(document.activeElement.tagName)) {
         e.preventDefault();
-        resumeWebAudio();
+        unlockAllAudioContexts();
         ensureAllTracksAudible(false);
         api.playPause();
       }
