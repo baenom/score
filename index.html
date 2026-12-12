@@ -22,6 +22,16 @@
       font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", Roboto, sans-serif;
     }
 
+    #alphaTab {
+      width: 100%;
+      min-height: 300px;
+    }
+    #alphaTab svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
     .at-cursor-bar {
       background: rgba(245, 158, 11, 0.14);
     }
@@ -126,10 +136,14 @@
           <button id="themeToggleBtn" class="ctrl-btn px-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs border border-zinc-700">
             라이트
           </button>
+
+          <button id="staveToggleBtn" class="ctrl-btn px-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs border border-zinc-700">
+            타브만
+          </button>
         </div>
 
         <!-- 실시간 BPM / 박자 / 마디 인디케이터 -->
-        <div class="flex items-center bg-[#121214] border border-zinc-800 px-2.5 py-1.5 gap-2.5 text-[11px] sm:text-xs shrink-0">
+        <div class="flex items-center bg-[#121214] border border-zinc-800 px-2.5 py-1.5 gap-2 text-[11px] sm:text-xs shrink-0">
           <div>
             <span class="text-zinc-500">BPM</span>
             <span id="currentBpm" class="font-mono font-bold text-amber-400 ml-0.5">120</span>
@@ -273,6 +287,7 @@
     const sfStatusBadge = document.getElementById('sfStatusBadge');
 
     let isDarkSheet = true;
+    let isTabOnly = false;
     let currentZoom = 1.0;
     let currentSpeed = 1.0;
     let isLoopPanelOpen = false;
@@ -280,6 +295,9 @@
     let isCountInOn = false;
     let isMixerOpen = false;
     let activeBarNumber = 1;
+
+    // 트랙별 사용자 설정 볼륨 저장소 (메트로놈/예비박 토글 시 볼륨 유실 방지)
+    const trackVolumes = new Map();
 
     function getDisplayResources(dark) {
       if (dark) {
@@ -305,9 +323,9 @@
 
     const api = new alphaTab.AlphaTabApi(mainEl, {
       core: {
-        engine: 'html5',
+        engine: 'svg',
         logLevel: 1,
-        useWorkers: true
+        useWorkers: false
       },
       display: {
         layoutMode: alphaTab.LayoutMode.Page,
@@ -345,19 +363,23 @@
       ensureAllTracksAudible();
     });
 
-    // 처음부터 모든 트랙의 소리가 정상 출력되도록 Mute/Solo/Volume 강제 초기화
-    function ensureAllTracksAudible() {
+    // 모든 악기 트랙의 볼륨/뮤트 상태를 정상 복구하는 함수
+    function ensureAllTracksAudible(resetToDefault = false) {
       if (!api.score || !api.score.tracks) return;
       api.masterVolume = 1.0;
-      api.score.tracks.forEach((track) => {
-        api.changeTrackMute([track], false);
-        api.changeTrackSolo([track], false);
-        api.changeTrackVolume([track], 1.0);
+
+      api.score.tracks.forEach((track, idx) => {
+        if (resetToDefault) {
+          trackVolumes.set(idx, 1.0);
+          api.changeTrackMute([track], false);
+          api.changeTrackSolo([track], false);
+        }
+        const savedVol = trackVolumes.has(idx) ? trackVolumes.get(idx) : 1.0;
+        api.changeTrackVolume([track], savedVol);
       });
       updateTrackButtons();
     }
 
-    // 모바일/데스크톱 브라우저 AudioContext 잠금 해제
     function resumeWebAudio() {
       try {
         if (api.player && api.player.output && api.player.output.context) {
@@ -388,24 +410,51 @@
       endInput.value = Math.min(4, totalBars);
 
       api.playbackRange = null;
+      trackVolumes.clear();
 
       const trackSelect = document.getElementById('trackSelect');
       trackSelect.innerHTML = '';
       score.tracks.forEach((track, idx) => {
+        trackVolumes.set(idx, 1.0);
         const opt = document.createElement('option');
         opt.value = idx;
         opt.textContent = `${idx + 1}. ${track.name}`;
         trackSelect.appendChild(opt);
       });
 
-      // 로드 직후 전체 트랙 소리 활성화 및 믹서 UI 구성
-      ensureAllTracksAudible();
+      ensureAllTracksAudible(true);
       buildMixerUI(score);
+
+      if (score.tracks.length > 0) {
+        api.renderTracks([score.tracks[0]]);
+      }
     });
 
-    // MIDI 재생 시퀀스 생성 완료 시에도 전체 트랙 오디오 상태 재확인
     api.midiLoaded.on(() => {
-      ensureAllTracksAudible();
+      ensureAllTracksAudible(false);
+    });
+
+    // 창 크기 변경 시 레이아웃 재정렬
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (api.score) {
+          api.render();
+        }
+      }, 200);
+    });
+
+    // 타브만 보기 / 오선+타브 전환
+    const staveToggleBtn = document.getElementById('staveToggleBtn');
+    staveToggleBtn.addEventListener('click', () => {
+      isTabOnly = !isTabOnly;
+      api.settings.display.staveProfile = isTabOnly
+        ? alphaTab.StaveProfile.Tab
+        : alphaTab.StaveProfile.Default;
+      staveToggleBtn.textContent = isTabOnly ? '오선+타브' : '타브만';
+      api.updateSettings();
+      if (api.score) api.render();
     });
 
     // 구간 루프 (A-B 마디 범위 적용)
@@ -485,7 +534,6 @@
       loopBtn.classList.add('bg-zinc-900', 'text-zinc-300', 'border-zinc-700');
     });
 
-    // 트랙별 개별 볼륨 믹서 생성
     function buildMixerUI(score) {
       const mixerList = document.getElementById('mixerList');
       mixerList.innerHTML = '';
@@ -504,21 +552,24 @@
           updateTrackButtons();
         });
 
+        const currentVolPct = Math.round((trackVolumes.get(idx) ?? 1.0) * 100);
         const slider = document.createElement('input');
         slider.type = 'range';
         slider.min = '0';
         slider.max = '150';
-        slider.value = '100';
+        slider.value = String(currentVolPct);
         slider.className = 'flat-slider flex-1 min-w-[70px]';
 
         const volLabel = document.createElement('span');
         volLabel.className = 'font-mono text-[11px] text-zinc-400 w-9 text-right shrink-0';
-        volLabel.textContent = '100%';
+        volLabel.textContent = `${currentVolPct}%`;
 
         slider.addEventListener('input', (e) => {
           const val = parseInt(e.target.value, 10);
+          const vol = val / 100;
+          trackVolumes.set(idx, vol);
           volLabel.textContent = `${val}%`;
-          api.changeTrackVolume([track], val / 100);
+          api.changeTrackVolume([track], vol);
         });
 
         const mBtn = document.createElement('button');
@@ -578,7 +629,7 @@
 
     document.getElementById('resetMixerBtn').addEventListener('click', () => {
       if (!api.score) return;
-      ensureAllTracksAudible();
+      ensureAllTracksAudible(true);
       buildMixerUI(api.score);
     });
 
@@ -640,7 +691,7 @@
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
-          api.load(new Uint8Array(ev.target.result), [0]);
+          api.load(new Uint8Array(ev.target.result));
         } catch (err) {
           alert('파일을 읽는 중 오류가 발생했습니다: ' + err.message);
         }
@@ -672,6 +723,7 @@
 
     document.getElementById('playPauseBtn').addEventListener('click', () => {
       resumeWebAudio();
+      ensureAllTracksAudible(false);
       api.playPause();
     });
     document.getElementById('stopBtn').addEventListener('click', () => {
@@ -682,6 +734,7 @@
       if (e.code === 'Space' && !['SELECT', 'INPUT'].includes(document.activeElement.tagName)) {
         e.preventDefault();
         resumeWebAudio();
+        ensureAllTracksAudible(false);
         api.playPause();
       }
     });
@@ -743,7 +796,7 @@
       currentZoom = Math.max(0.6, Math.min(1.6, Math.round(newZoom * 10) / 10));
       api.settings.display.scale = currentZoom;
       api.updateSettings();
-      api.render();
+      if (api.score) api.render();
       document.getElementById('zoomLabel').textContent = `${Math.round(currentZoom * 100)}%`;
     }
 
@@ -760,17 +813,21 @@
       }
     }
 
+    // 메트로놈 토글 (악기 소리를 덮지 않도록 0.35 볼륨 적용 + 트랙 볼륨 재동기화)
     const metronomeBtn = document.getElementById('metronomeBtn');
     metronomeBtn.addEventListener('click', () => {
       isMetronomeOn = !isMetronomeOn;
-      api.metronomeVolume = isMetronomeOn ? 1.0 : 0.0;
+      api.metronomeVolume = isMetronomeOn ? 0.35 : 0.0;
+      ensureAllTracksAudible(false);
       toggleButtonStyle(metronomeBtn, isMetronomeOn);
     });
 
+    // 예비박 토글 (0.45 볼륨 적용 + 트랙 볼륨 재동기화)
     const countInBtn = document.getElementById('countInBtn');
     countInBtn.addEventListener('click', () => {
       isCountInOn = !isCountInOn;
-      api.countInVolume = isCountInOn ? 1.0 : 0.0;
+      api.countInVolume = isCountInOn ? 0.45 : 0.0;
+      ensureAllTracksAudible(false);
       toggleButtonStyle(countInBtn, isCountInOn);
     });
 
@@ -782,9 +839,8 @@
 
       Object.assign(api.settings.display.resources, getDisplayResources(isDarkSheet));
       api.updateSettings();
-      api.render();
+      if (api.score) api.render();
     });
   </script>
 </body>
 </html>
-
