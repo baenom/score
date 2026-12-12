@@ -42,20 +42,50 @@
       border-right: 1px solid #3b82f6;
     }
 
-    #viewport::-webkit-scrollbar {
+    #viewport::-webkit-scrollbar,
+    #mixerPanel::-webkit-scrollbar {
       width: 8px;
       height: 8px;
     }
-    #viewport::-webkit-scrollbar-track {
+    #viewport::-webkit-scrollbar-track,
+    #mixerPanel::-webkit-scrollbar-track {
       background: #18181b;
     }
-    #viewport::-webkit-scrollbar-thumb {
+    #viewport::-webkit-scrollbar-thumb,
+    #mixerPanel::-webkit-scrollbar-thumb {
       background: #3f3f46;
     }
 
     .ctrl-btn {
-      min-height: 40px;
-      min-width: 40px;
+      min-height: 38px;
+      min-width: 38px;
+    }
+
+    /* 플랫 볼륨 슬라이더 스타일 */
+    input[type="range"].flat-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #27272a;
+      height: 6px;
+      border: 1px solid #3f3f46;
+      outline: none;
+    }
+    input[type="range"].flat-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 18px;
+      background: #f59e0b;
+      border: 1px solid #d97706;
+      cursor: pointer;
+    }
+    input[type="range"].flat-slider::-moz-range-thumb {
+      width: 14px;
+      height: 18px;
+      background: #f59e0b;
+      border: 1px solid #d97706;
+      border-radius: 0;
+      cursor: pointer;
     }
 
     #dropOverlay {
@@ -74,72 +104,94 @@
     <p class="text-xs text-zinc-400">.gp, .gpx, .gp5, .gp4, .gp3, .musicxml 지원</p>
   </div>
 
-  <!-- 상단 헤더: 1줄(버튼 + 상태 배지) / 2줄(곡 제목) 분리로 모바일 겹침 방지 -->
+  <!-- 상단 헤더 -->
   <header class="flex flex-col gap-1.5 px-3 py-2 bg-[#18181b] border-b border-zinc-800 shrink-0">
-    <!-- 1행: 컨트롤 버튼들과 BPM 상태 바 -->
-    <div class="flex items-center justify-between gap-2 w-full">
-      <div class="flex items-center gap-1.5 shrink-0">
-        <!-- 모바일 파일 선택기 비활성화 방지를 위해 accept 속성 제거 -->
-        <label class="ctrl-btn inline-flex items-center justify-center px-2.5 bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-zinc-100 text-xs font-medium border border-zinc-700 cursor-pointer">
-          <span>파일 열기</span>
-          <input id="fileInput" type="file" class="hidden" />
-        </label>
+    <div class="max-w-6xl w-full mx-auto flex flex-col gap-1.5">
+      <!-- 1행: 컨트롤 버튼들과 BPM 상태 바 -->
+      <div class="flex items-center justify-between gap-2 w-full">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <label class="ctrl-btn inline-flex items-center justify-center px-2.5 bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-zinc-100 text-xs font-medium border border-zinc-700 cursor-pointer">
+            <span>파일 열기</span>
+            <input id="fileInput" type="file" class="hidden" />
+          </label>
 
-        <button id="demoBtn" class="ctrl-btn px-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-medium border border-zinc-700">
-          데모
-        </button>
+          <button id="demoBtn" class="ctrl-btn px-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-medium border border-zinc-700">
+            데모
+          </button>
 
-        <button id="themeToggleBtn" class="ctrl-btn px-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs border border-zinc-700">
-          라이트
-        </button>
+          <button id="themeToggleBtn" class="ctrl-btn px-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs border border-zinc-700">
+            라이트
+          </button>
+        </div>
+
+        <!-- 실시간 BPM / 박자 / 마디 인디케이터 -->
+        <div class="flex items-center bg-[#121214] border border-zinc-800 px-2.5 py-1.5 gap-2.5 text-[11px] sm:text-xs shrink-0">
+          <div>
+            <span class="text-zinc-500">BPM</span>
+            <span id="currentBpm" class="font-mono font-bold text-amber-400 ml-0.5">120</span>
+          </div>
+          <div class="w-px h-3 bg-zinc-800"></div>
+          <div>
+            <span id="currentTimeSig" class="font-mono font-semibold text-zinc-200">4/4</span>
+          </div>
+          <div class="w-px h-3 bg-zinc-800"></div>
+          <div>
+            <span id="currentBar" class="font-mono text-zinc-200">1/1</span>
+          </div>
+        </div>
       </div>
 
-      <!-- 실시간 BPM / 박자 / 마디 인디케이터 -->
-      <div class="flex items-center bg-[#121214] border border-zinc-800 px-2 py-1.5 gap-2 text-[11px] sm:text-xs shrink-0">
-        <div>
-          <span class="text-zinc-500">BPM</span>
-          <span id="currentBpm" class="font-mono font-bold text-amber-400 ml-0.5">120</span>
-        </div>
-        <div class="w-px h-3 bg-zinc-800"></div>
-        <div>
-          <span id="currentTimeSig" class="font-mono font-semibold text-zinc-200">4/4</span>
-        </div>
-        <div class="w-px h-3 bg-zinc-800"></div>
-        <div>
-          <span id="currentBar" class="font-mono text-zinc-200">1/1</span>
-        </div>
+      <!-- 2행: 곡 제목 및 아티스트 -->
+      <div class="flex items-baseline justify-between gap-2 w-full min-w-0 border-t border-zinc-800/80 pt-1">
+        <div id="songTitle" class="text-xs sm:text-sm font-semibold text-zinc-100 truncate">파일을 선택하거나 드래그하세요</div>
+        <div id="songArtist" class="text-[11px] text-zinc-400 truncate shrink-0 max-w-[40%]">.gp / .gp5 / .gpx</div>
       </div>
-    </div>
-
-    <!-- 2행: 곡 제목 및 아티스트 (전체 너비 사용) -->
-    <div class="flex items-baseline justify-between gap-2 w-full min-w-0 border-t border-zinc-800/80 pt-1">
-      <div id="songTitle" class="text-xs sm:text-sm font-semibold text-zinc-100 truncate">파일을 선택하거나 드래그하세요</div>
-      <div id="songArtist" class="text-[11px] text-zinc-400 truncate shrink-0 max-w-[40%]">.gp / .gp5 / .gpx</div>
     </div>
   </header>
 
-  <!-- 트랙 선택 및 뮤트/솔로 바 -->
-  <div class="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#151518] border-b border-zinc-800 shrink-0 overflow-x-auto">
-    <div class="flex items-center gap-1.5 min-w-0">
-      <select id="trackSelect" class="h-8 bg-zinc-900 text-zinc-100 text-xs border border-zinc-700 px-2 outline-none max-w-[160px] sm:max-w-xs">
-        <option value="0">트랙 없음</option>
-      </select>
-      <button id="muteBtn" class="h-8 px-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-mono border border-zinc-700">M</button>
-      <button id="soloBtn" class="h-8 px-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-mono border border-zinc-700">S</button>
-    </div>
+  <!-- 트랙 선택, 믹서 토글 및 줌 바 -->
+  <div class="bg-[#151518] border-b border-zinc-800 px-3 py-1.5 shrink-0">
+    <div class="max-w-6xl w-full mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <select id="trackSelect" class="h-8 bg-zinc-900 text-zinc-100 text-xs border border-zinc-700 px-2 outline-none max-w-[150px] sm:max-w-xs">
+          <option value="0">트랙 없음</option>
+        </select>
+        <button id="muteBtn" class="h-8 px-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-mono border border-zinc-700" title="현재 트랙 음소거">M</button>
+        <button id="soloBtn" class="h-8 px-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-mono border border-zinc-700" title="현재 트랙 솔로">S</button>
+        <button id="mixerToggleBtn" class="h-8 px-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs border border-zinc-700 shrink-0">
+          믹서
+        </button>
+      </div>
 
-    <!-- 줌 컨트롤 -->
-    <div class="flex items-center gap-1 shrink-0">
-      <button id="zoomOutBtn" class="h-8 w-8 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-xs border border-zinc-700">-</button>
-      <span id="zoomLabel" class="text-xs font-mono text-zinc-300 w-10 text-center">100%</span>
-      <button id="zoomInBtn" class="h-8 w-8 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-xs border border-zinc-700">+</button>
+      <!-- 줌 컨트롤 -->
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="zoomOutBtn" class="h-8 w-8 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-xs border border-zinc-700">-</button>
+        <span id="zoomLabel" class="text-xs font-mono text-zinc-300 w-10 text-center">100%</span>
+        <button id="zoomInBtn" class="h-8 w-8 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-xs border border-zinc-700">+</button>
+      </div>
     </div>
   </div>
 
+  <!-- 트랙별 개별 볼륨 믹서 패널 (접이식) -->
+  <section id="mixerPanel" class="hidden bg-[#18181b] border-b border-zinc-700 px-3 py-2.5 max-h-52 overflow-y-auto shrink-0">
+    <div class="max-w-6xl w-full mx-auto">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-semibold text-zinc-300">트랙 믹서 (개별 볼륨 · Mute · Solo)</span>
+        <button id="resetMixerBtn" class="text-[11px] px-2 py-0.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700">
+          모두 초기화
+        </button>
+      </div>
+      <div id="mixerList" class="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+        <div class="text-xs text-zinc-500 py-1">악보를 불러오면 트랙별 볼륨 슬라이더가 표시됩니다.</div>
+      </div>
+    </div>
+  </section>
+
   <!-- 메인 타브 악보 뷰포트 -->
   <main id="viewport" class="relative flex-1 overflow-y-auto overflow-x-hidden bg-[#121214]">
-    <div id="loadingBanner" class="hidden sticky top-0 z-20 w-full bg-amber-500 text-zinc-950 text-xs font-semibold px-3 py-1.5 text-center border-b border-amber-600">
-      사운드폰트 및 악보 데이터를 불러오는 중...
+    <!-- 사운드폰트 로딩 상태 바 (우측 하단 작은 배지로 방해 최소화) -->
+    <div id="sfStatusBadge" class="fixed bottom-16 right-3 z-20 bg-zinc-900 text-amber-400 text-[11px] font-mono px-2.5 py-1 border border-zinc-700">
+      음원 준비 중...
     </div>
 
     <div id="alphaTab" class="w-full max-w-6xl mx-auto px-2 sm:px-6 py-4"></div>
@@ -186,7 +238,10 @@
   <script>
     const mainEl = document.getElementById('alphaTab');
     const viewportEl = document.getElementById('viewport');
-    const loadingBanner = document.getElementById('loadingBanner');
+    const sfStatusBadge = document.getElementById('sfStatusBadge');
+
+    // 경량 사운드폰트 URL (빠른 로딩 및 캐싱용)
+    const SOUNDFONT_URL = 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@latest/dist/soundfont/sonivox.sf2';
 
     let isDarkSheet = true;
     let currentZoom = 1.0;
@@ -194,6 +249,8 @@
     let isLooping = false;
     let isMetronomeOn = false;
     let isCountInOn = false;
+    let isMixerOpen = false;
+    let isSoundFontReady = false;
 
     function getDisplayResources(dark) {
       if (dark) {
@@ -233,20 +290,56 @@
         enablePlayer: true,
         enableCursor: true,
         enableUserInteraction: true,
-        soundFont: 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@latest/dist/soundfont/sonivox.sf2',
         scrollElement: viewportEl,
         scrollMode: alphaTab.ScrollMode.Continuous,
         scrollOffsetY: -60
       }
     });
 
-    api.soundFontLoad.on(() => {
-      loadingBanner.classList.remove('hidden');
-    });
-    api.soundFontLoaded.on(() => {
-      loadingBanner.classList.add('hidden');
-    });
+    // 사운드폰트 백그라운드 프리로드 + 진행률 표시
+    async function preloadSoundFont() {
+      try {
+        const response = await fetch(SOUNDFONT_URL, { cache: 'force-cache' });
+        if (!response.ok) throw new Error('SoundFont fetch failed');
 
+        const contentLength = response.headers.get('content-length');
+        const total = contentLength ? parseInt(contentLength, 10) : 0;
+        const reader = response.body.getReader();
+        const chunks = [];
+        let received = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          received += value.length;
+          if (total > 0) {
+            const pct = Math.min(100, Math.round((received / total) * 100));
+            sfStatusBadge.textContent = `음원 로딩 ${pct}%`;
+          }
+        }
+
+        const buffer = new Uint8Array(received);
+        let offset = 0;
+        for (const chunk of chunks) {
+          buffer.set(chunk, offset);
+          offset += chunk.length;
+        }
+
+        api.loadSoundFont(buffer);
+        isSoundFontReady = true;
+        sfStatusBadge.classList.add('hidden');
+      } catch (err) {
+        // fetch 스트리밍 실패 시 기본 로드 폴백
+        api.settings.player.soundFont = SOUNDFONT_URL;
+        api.updateSettings();
+        sfStatusBadge.classList.add('hidden');
+      }
+    }
+
+    preloadSoundFont();
+
+    // 악보 로드 완료 시 트랙 목록 & 믹서 UI 구축
     api.scoreLoaded.on((score) => {
       document.getElementById('songTitle').textContent = score.title || '제목 없는 악보';
       document.getElementById('songArtist').textContent = score.artist || 'Unknown';
@@ -261,9 +354,118 @@
         trackSelect.appendChild(opt);
       });
 
+      buildMixerUI(score);
       updateTrackButtons();
     });
 
+    // 트랙별 개별 볼륨 믹서 생성
+    function buildMixerUI(score) {
+      const mixerList = document.getElementById('mixerList');
+      mixerList.innerHTML = '';
+
+      score.tracks.forEach((track, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 bg-[#121214] border border-zinc-800 px-2.5 py-1.5';
+
+        // 트랙 이름 (클릭 시 해당 트랙 악보로 전환)
+        const nameBtn = document.createElement('button');
+        nameBtn.className = 'text-left text-xs text-zinc-200 hover:text-amber-400 truncate w-28 sm:w-36 shrink-0';
+        nameBtn.textContent = `${idx + 1}. ${track.name}`;
+        nameBtn.title = '클릭하여 이 트랙 악보 보기';
+        nameBtn.addEventListener('click', () => {
+          document.getElementById('trackSelect').value = idx;
+          api.renderTracks([track]);
+          updateTrackButtons();
+        });
+
+        // 볼륨 슬라이더 (0.0 ~ 1.5, 기본 1.0)
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = '150';
+        slider.value = '100';
+        slider.className = 'flat-slider flex-1 min-w-[70px]';
+
+        const volLabel = document.createElement('span');
+        volLabel.className = 'font-mono text-[11px] text-zinc-400 w-9 text-right shrink-0';
+        volLabel.textContent = '100%';
+
+        slider.addEventListener('input', (e) => {
+          const val = parseInt(e.target.value, 10);
+          volLabel.textContent = `${val}%`;
+          api.changeTrackVolume([track], val / 100);
+        });
+
+        // 개별 Mute / Solo 버튼
+        const mBtn = document.createElement('button');
+        mBtn.textContent = 'M';
+        mBtn.className = 'h-7 w-7 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[11px] font-mono border border-zinc-700 shrink-0';
+
+        const sBtn = document.createElement('button');
+        sBtn.textContent = 'S';
+        sBtn.className = 'h-7 w-7 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[11px] font-mono border border-zinc-700 shrink-0';
+
+        const syncRowButtons = () => {
+          mBtn.className = track.playbackInfo.isMute
+            ? 'h-7 w-7 bg-red-600 text-white text-[11px] font-mono border border-red-500 shrink-0'
+            : 'h-7 w-7 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[11px] font-mono border border-zinc-700 shrink-0';
+
+          sBtn.className = track.playbackInfo.isSolo
+            ? 'h-7 w-7 bg-amber-500 text-zinc-950 font-bold text-[11px] font-mono border border-amber-400 shrink-0'
+            : 'h-7 w-7 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[11px] font-mono border border-zinc-700 shrink-0';
+        };
+
+        mBtn.addEventListener('click', () => {
+          api.changeTrackMute([track], !track.playbackInfo.isMute);
+          syncRowButtons();
+          updateTrackButtons();
+        });
+
+        sBtn.addEventListener('click', () => {
+          api.changeTrackSolo([track], !track.playbackInfo.isSolo);
+          syncRowButtons();
+          updateTrackButtons();
+        });
+
+        row.appendChild(nameBtn);
+        row.appendChild(slider);
+        row.appendChild(volLabel);
+        row.appendChild(mBtn);
+        row.appendChild(sBtn);
+        mixerList.appendChild(row);
+      });
+    }
+
+    // 믹서 패널 열기/닫기
+    const mixerToggleBtn = document.getElementById('mixerToggleBtn');
+    const mixerPanel = document.getElementById('mixerPanel');
+
+    mixerToggleBtn.addEventListener('click', () => {
+      isMixerOpen = !isMixerOpen;
+      if (isMixerOpen) {
+        mixerPanel.classList.remove('hidden');
+        mixerToggleBtn.classList.remove('bg-zinc-800', 'text-zinc-200');
+        mixerToggleBtn.classList.add('bg-amber-500', 'text-zinc-950', 'font-semibold', 'border-amber-600');
+      } else {
+        mixerPanel.classList.add('hidden');
+        mixerToggleBtn.classList.remove('bg-amber-500', 'text-zinc-950', 'font-semibold', 'border-amber-600');
+        mixerToggleBtn.classList.add('bg-zinc-800', 'text-zinc-200');
+      }
+    });
+
+    // 믹서 모두 초기화
+    document.getElementById('resetMixerBtn').addEventListener('click', () => {
+      if (!api.score) return;
+      api.score.tracks.forEach((track) => {
+        api.changeTrackVolume([track], 1.0);
+        api.changeTrackMute([track], false);
+        api.changeTrackSolo([track], false);
+      });
+      buildMixerUI(api.score);
+      updateTrackButtons();
+    });
+
+    // 재생 위치(Tick) 변경 시 현재 마디의 실제 BPM 및 박자표 계산
     api.playerPositionChanged.on((e) => {
       if (!api.score) return;
 
@@ -301,6 +503,7 @@
       }
     });
 
+    // 재생 상태 버튼 텍스트 동기화
     api.playerStateChanged.on((e) => {
       const btn = document.getElementById('playPauseBtn');
       if (e.state === alphaTab.synth.PlayerState.Playing) {
@@ -316,7 +519,6 @@
 
     function loadFile(file) {
       if (!file) return;
-      loadingBanner.classList.remove('hidden');
       document.getElementById('songTitle').textContent = file.name;
       const reader = new FileReader();
       reader.onload = (ev) => {
@@ -324,7 +526,6 @@
           api.load(new Uint8Array(ev.target.result), [0]);
         } catch (err) {
           alert('파일을 읽는 중 오류가 발생했습니다: ' + err.message);
-          loadingBanner.classList.add('hidden');
         }
       };
       reader.readAsArrayBuffer(file);
@@ -416,6 +617,7 @@
       if (!api.tracks || !api.tracks[0]) return;
       const track = api.tracks[0];
       api.changeTrackMute([track], !track.playbackInfo.isMute);
+      if (api.score) buildMixerUI(api.score);
       updateTrackButtons();
     });
 
@@ -423,6 +625,7 @@
       if (!api.tracks || !api.tracks[0]) return;
       const track = api.tracks[0];
       api.changeTrackSolo([track], !track.playbackInfo.isSolo);
+      if (api.score) buildMixerUI(api.score);
       updateTrackButtons();
     });
 
